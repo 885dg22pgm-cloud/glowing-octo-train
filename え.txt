@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prompt Manager Pro</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3291/3291695.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        #sidebar { transition: transform 0.3s ease-in-out; transform: translateX(-100%); z-index: 100; }
+        #sidebar.active { transform: translateX(0); }
+        @media (min-width: 768px) { #sidebar { transform: translateX(0); } }
+        #copyModal { display: none; z-index: 200; }
+    </style>
+</head>
+<body class="bg-gray-100 flex h-screen overflow-hidden">
+
+    <aside id="sidebar" class="fixed inset-y-0 left-0 w-80 bg-white shadow-2xl border-r flex flex-col">
+        <div class="px-6 py-4 font-bold border-b text-gray-700 flex justify-between items-center">
+            プロンプト一覧
+            <button id="closeBtn" class="md:hidden text-lg p-2">✕</button>
+        </div>
+        <div class="p-4 border-b space-y-2">
+            <button onclick="exportData()" class="w-full bg-gray-500 text-white text-xs py-2 rounded">データを保存(エクスポート)</button>
+            <input type="file" id="importFile" class="hidden" onchange="importData(event)">
+            <button onclick="document.getElementById('importFile').click()" class="w-full bg-gray-500 text-white text-xs py-2 rounded">データを読み込む(インポート)</button>
+        </div>
+        <div id="listContainer" class="p-4 flex-1 overflow-y-auto space-y-3"></div>
+    </aside>
+
+    <div id="copyModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4">
+        <div class="bg-white p-6 rounded-xl w-full max-w-lg shadow-2xl">
+            <h3 class="font-bold mb-4">以下のボタンでコピー</h3>
+            <textarea id="modalContent" class="w-full h-40 p-3 border rounded mb-4 bg-gray-50 text-sm" readonly></textarea>
+            <div class="flex gap-2">
+                <button id="executeCopyBtn" class="flex-1 bg-blue-600 text-white py-2 rounded font-bold">このボタンでコピー</button>
+                <button onclick="document.getElementById('copyModal').style.display='none'" class="flex-1 bg-gray-300 py-2 rounded">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <main class="flex-1 flex flex-col h-full overflow-hidden">
+        <header class="bg-white p-4 flex items-center justify-between shadow-sm relative z-50">
+            <button id="openBtn" class="text-2xl md:hidden">☰</button>
+            <div class="flex gap-2 mx-auto">
+                <a href="https://notebooklm.google.com/" target="_blank" class="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-[10px] font-bold border border-blue-200">NotebookLM</a>
+                <a href="https://chatgpt.com/" target="_blank" class="bg-green-100 text-green-700 px-3 py-1 rounded-full text-[10px] font-bold border border-green-200">ChatGPT</a>
+                <a href="https://gemini.google.com/" target="_blank" class="bg-gray-100 text-black px-3 py-1 rounded-full text-[10px] font-bold border border-gray-200">Gemini</a>
+            </div>
+        </header>
+
+        <div class="p-6 overflow-y-auto flex-1">
+            <div class="bg-white p-6 rounded-xl shadow-lg max-w-2xl mx-auto">
+                <h2 id="formTitle" class="font-bold mb-4 text-gray-700">プロンプト追加</h2>
+                <input type="hidden" id="editIndex" value="-1">
+                <input type="text" id="title" placeholder="タイトル" class="w-full p-3 mb-2 border rounded">
+                <input type="text" id="tag" placeholder="タグ名" class="w-full p-3 mb-2 border rounded">
+                <input type="color" id="color" class="w-full h-10 mb-4 cursor-pointer" value="#2563eb">
+                <div class="flex justify-end mb-2">
+                    <button onclick="document.getElementById('content').value=''" class="text-xs bg-red-100 text-red-600 px-2 py-1 rounded">全削除</button>
+                </div>
+                <textarea id="content" placeholder="プロンプト本文" class="w-full p-3 mb-4 border rounded h-32"></textarea>
+                <button id="saveBtn" class="w-full bg-blue-600 text-white py-3 rounded-lg font-bold">保存する</button>
+            </div>
+        </div>
+    </main>
+
+<script>
+    const sidebar = document.getElementById('sidebar');
+    document.getElementById('openBtn').addEventListener('click', () => sidebar.classList.add('active'));
+    document.getElementById('closeBtn').addEventListener('click', () => sidebar.classList.remove('active'));
+
+    let prompts = JSON.parse(localStorage.getItem('myPrompts') || '[]');
+
+    document.getElementById('saveBtn').addEventListener('click', () => {
+        const index = document.getElementById('editIndex').value;
+        const p = {
+            title: document.getElementById('title').value,
+            tag: document.getElementById('tag').value || '未分類',
+            color: document.getElementById('color').value,
+            content: document.getElementById('content').value
+        };
+        if (!p.title || !p.content) return alert("タイトルと本文を入力してください");
+        if (index == -1) prompts.push(p); else prompts[index] = p;
+        localStorage.setItem('myPrompts', JSON.stringify(prompts));
+        window.location.reload();
+    });
+
+    function openCopyModal(i) {
+        const textArea = document.getElementById('modalContent');
+        textArea.value = prompts[i].content;
+        document.getElementById('copyModal').style.display = 'flex';
+        document.getElementById('executeCopyBtn').onclick = () => {
+            textArea.select();
+            document.execCommand('copy');
+            alert('コピーしました！');
+        };
+    }
+
+    function editPrompt(i) {
+        const p = prompts[i];
+        document.getElementById('editIndex').value = i;
+        document.getElementById('title').value = p.title;
+        document.getElementById('tag').value = p.tag;
+        document.getElementById('color').value = p.color;
+        document.getElementById('content').value = p.content;
+        document.getElementById('formTitle').innerText = "プロンプト編集";
+        window.scrollTo({top: 0, behavior: 'smooth'});
+        sidebar.classList.remove('active');
+    }
+
+    function deletePrompt(i) {
+        if (confirm('削除しますか？')) {
+            prompts.splice(i, 1);
+            localStorage.setItem('myPrompts', JSON.stringify(prompts));
+            window.location.reload();
+        }
+    }
+
+    function exportData() {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(prompts));
+        const a = document.createElement('a');
+        a.href = dataStr;
+        a.download = "prompts.json";
+        a.click();
+    }
+
+    function importData(event) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            prompts = JSON.parse(e.target.result);
+            localStorage.setItem('myPrompts', JSON.stringify(prompts));
+            window.location.reload();
+        };
+        reader.readAsText(event.target.files[0]);
+    }
+
+    function renderSidebar() {
+        const container = document.getElementById('listContainer');
+        container.innerHTML = prompts.map((p, i) => `
+            <div class="bg-white border rounded-lg p-3 shadow-sm" style="border-left: 6px solid ${p.color}">
+                <div class="font-bold text-gray-800 mb-2">${p.title}</div>
+                <div class="text-[10px] text-gray-500 mb-2">Tag: ${p.tag}</div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="openCopyModal(${i})" class="bg-green-600 text-white text-[10px] py-1 rounded">コピー</button>
+                    <button onclick="editPrompt(${i})" class="bg-blue-600 text-white text-[10px] py-1 rounded">編集</button>
+                    <button onclick="deletePrompt(${i})" class="bg-red-600 text-white text-[10px] py-1 rounded">削除</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    renderSidebar();
+</script>
+</body>
+</html>
